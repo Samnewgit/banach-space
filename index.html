@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taxicab Geometry - Banach Space Simulation</title>
+    <style>
+        /* --- Global Styles & UI --- */
+        /* MODIFIED: Import JetBrains Mono font */
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+        :root {
+            --bg-color: #121212;
+            --grid-color: #2a2a2a;
+            --text-color: #e0e0e0;
+            --accent-color: #00ffff; /* Neon Cyan */
+            --secondary-color: #666666;
+            --panel-bg-color: rgba(26, 26, 26, 0.85);
+            /* MODIFIED: Set the new font globally */
+            --font-family: 'JetBrains Mono', monospace;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* NEW: Style for the centered main title */
+        #main-title {
+            position: fixed;
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 2.2em;
+            color: white;
+            font-weight: 700;
+            z-index: 10;
+            pointer-events: none; /* Allows clicks to pass through to the canvas */
+            white-space: nowrap;
+        }
+
+        #ui-container {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background-color: var(--panel-bg-color);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 20px 25px;
+            border-radius: 12px;
+            border: 1px solid var(--grid-color);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            transition: opacity 0.3s ease;
+            max-width: 320px;
+            z-index: 10;
+        }
+        
+        #instructions {
+            margin: 0 0 20px 0;
+            font-size: 0.9em;
+            color: #a0a0a0;
+            line-height: 1.5;
+        }
+
+        #reset-instruction {
+            display: block;
+            margin-top: 10px;
+            font-style: italic;
+        }
+
+        .info-panel {
+            font-size: 1em;
+            line-height: 1.6;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+        
+        .info-panel.visible {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <!-- NEW: Main title element -->
+    <h1 id="main-title">Banach Space</h1>
+
+    <canvas id="simulationCanvas"></canvas>
+
+    <div id="ui-container">
+        <!-- MODIFIED: Main title removed from here -->
+        <p id="instructions">
+            Move your cursor into the central area to activate the simulation. Click to place two points.
+            <span id="reset-instruction">Double-click inside the area to clear points.</span>
+        </p>
+        <div class="info-panel" id="infoPanel">
+            <div><strong>Taxicab (L1): </strong> <span id="taxicab-dist">0</span> units</div>
+            <div><strong>Euclidean (L2): </strong> <span id="euclidean-dist">0</span> units</div>
+        </div>
+    </div>
+
+    <script>
+        // The JavaScript logic remains unchanged as the updates are purely presentational.
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const infoPanel = document.getElementById('infoPanel');
+        const taxicabDistEl = document.getElementById('taxicab-dist');
+        const euclideanDistEl = document.getElementById('euclidean-dist');
+
+        const SIM_WIDTH = 1000;
+        const SIM_HEIGHT = 600;
+        let simBounds = { x: 0, y: 0, width: SIM_WIDTH, height: SIM_HEIGHT };
+
+        const gridSize = 40;
+        const cursorSpeed = 30; 
+
+        let points = [];
+        let mouseTarget = { x: 0, y: 0 };
+        let taxicabCursor = { x: 0, y: 0 };
+        let lastTime = 0;
+
+        function isMouseInSimArea() {
+            return (
+                mouseTarget.x >= simBounds.x &&
+                mouseTarget.x <= simBounds.x + simBounds.width &&
+                mouseTarget.y >= simBounds.y &&
+                mouseTarget.y <= simBounds.y + simBounds.height
+            );
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            simBounds.x = (canvas.width - simBounds.width) / 2;
+            simBounds.y = (canvas.height - simBounds.height) / 2;
+            taxicabCursor.x = Math.max(simBounds.x, Math.min(taxicabCursor.x, simBounds.x + simBounds.width));
+            taxicabCursor.y = Math.max(simBounds.y, Math.min(taxicabCursor.y, simBounds.y + simBounds.height));
+        }
+
+        function updateMouseTarget(event) { mouseTarget.x = event.clientX; mouseTarget.y = event.clientY; }
+        function handleCanvasClick() { if (!isMouseInSimArea()) return; if (points.length >= 2) { points = []; infoPanel.classList.remove('visible'); } points.push({ ...taxicabCursor }); }
+        function handleCanvasDoubleClick() { if (!isMouseInSimArea()) return; points = []; infoPanel.classList.remove('visible'); }
+
+        function updateTaxicabCursor(deltaTime, target) {
+            const moveDistance = cursorSpeed * deltaTime * 60;
+            const dx = target.x - taxicabCursor.x;
+            const dy = target.y - taxicabCursor.y;
+
+            if (Math.abs(dx) > 0.1) {
+                taxicabCursor.x += Math.min(Math.abs(dx), moveDistance) * Math.sign(dx);
+            } else if (Math.abs(dy) > 0.1) {
+                taxicabCursor.x = target.x;
+                taxicabCursor.y += Math.min(Math.abs(dy), moveDistance) * Math.sign(dy);
+            } else {
+                taxicabCursor = { ...target };
+            }
+        }
+
+        function drawSimBorder() {
+            ctx.strokeStyle = '#cccccc';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(simBounds.x, simBounds.y, simBounds.width, simBounds.height);
+        }
+
+        function drawGrid() {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(simBounds.x, simBounds.y, simBounds.width, simBounds.height);
+            ctx.clip(); 
+            ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--grid-color');
+            ctx.lineWidth = 1;
+            for (let x = simBounds.x - (simBounds.x % gridSize); x < simBounds.x + simBounds.width; x += gridSize) {
+                ctx.beginPath(); ctx.moveTo(x, simBounds.y); ctx.lineTo(x, simBounds.y + simBounds.height); ctx.stroke();
+            }
+            for (let y = simBounds.y - (simBounds.y % gridSize); y < simBounds.y + simBounds.height; y += gridSize) {
+                ctx.beginPath(); ctx.moveTo(simBounds.x, y); ctx.lineTo(simBounds.x + simBounds.width, y); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function animate(timestamp) {
+            const deltaTime = (timestamp - lastTime) / 1000 || 0;
+            lastTime = timestamp;
+
+            const isActive = isMouseInSimArea();
+            canvas.style.cursor = isActive ? 'none' : 'default';
+
+            const clampedTarget = {
+                x: Math.max(simBounds.x, Math.min(mouseTarget.x, simBounds.x + simBounds.width)),
+                y: Math.max(simBounds.y, Math.min(mouseTarget.y, simBounds.y + simBounds.height))
+            };
+            updateTaxicabCursor(deltaTime, clampedTarget);
+            
+            ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-color');
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            drawGrid();
+            drawSimBorder();
+            
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(simBounds.x, simBounds.y, simBounds.width, simBounds.height);
+            ctx.clip();
+
+            points.forEach(drawPoint);
+            
+            if (points.length === 1) {
+                const p1 = points[0], p2 = taxicabCursor;
+                drawEuclideanPath(p1, p2); drawTaxicabPath(p1, p2); calculateDistances(p1, p2);
+            } else if (points.length === 2) {
+                const p1 = points[0], p2 = points[1];
+                drawEuclideanPath(p1, p2); drawTaxicabPath(p1, p2); calculateDistances(p1, p2);
+            }
+            
+            if (isActive) {
+                drawTaxicabCursorShape(taxicabCursor);
+            }
+            
+            ctx.restore();
+            
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('mousemove', updateMouseTarget);
+        canvas.addEventListener('click', handleCanvasClick);
+        canvas.addEventListener('dblclick', handleCanvasDoubleClick);
+        window.addEventListener('load', () => { mouseTarget = { x: window.innerWidth / 2, y: window.innerHeight / 2 }; resizeCanvas(); requestAnimationFrame(animate); });
+
+        function drawPoint(p) { ctx.beginPath(); ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color'); ctx.arc(p.x, p.y, 8, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-color'); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill(); }
+        function drawTaxicabPath(p1, p2) { ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color'); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); }
+        function drawEuclideanPath(p1, p2) { ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--secondary-color'); ctx.lineWidth = 2; ctx.setLineDash([5, 10]); ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); ctx.setLineDash([]); }
+        function drawTaxicabCursorShape(pos) { const size = 12; ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pos.x - size, pos.y); ctx.lineTo(pos.x + size, pos.y); ctx.moveTo(pos.x, pos.y - size); ctx.lineTo(pos.x, pos.y + size); ctx.stroke(); }
+        function calculateDistances(p1, p2) { const dx = Math.abs(p1.x - p2.x); const dy = Math.abs(p1.y - p2.y); const taxicabDist = (dx + dy) / gridSize; const euclideanDist = Math.sqrt(dx*dx + dy*dy) / gridSize; taxicabDistEl.textContent = `${taxicabDist.toFixed(2)} units`; euclideanDistEl.textContent = `${euclideanDist.toFixed(2)} units`; if (points.length > 0) infoPanel.classList.add('visible'); }
+    </script>
+</body>
+</html>
