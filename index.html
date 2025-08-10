@@ -3,20 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Taxicab Geometry - Banach Space Simulation</title>
+    <title>Banach Space Simulation</title>
     <style>
-        /* --- Global Styles & UI --- */
-        /* MODIFIED: Import JetBrains Mono font */
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
 
         :root {
             --bg-color: #121212;
             --grid-color: #2a2a2a;
             --text-color: #e0e0e0;
-            --accent-color: #00ffff; /* Neon Cyan */
+            --accent-color: #00ffff;
             --secondary-color: #666666;
             --panel-bg-color: rgba(26, 26, 26, 0.85);
-            /* MODIFIED: Set the new font globally */
             --font-family: 'JetBrains Mono', monospace;
         }
 
@@ -27,108 +24,131 @@
             color: var(--text-color);
             font-family: var(--font-family);
             overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
         }
 
         canvas {
             display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
         }
 
-        /* NEW: Style for the centered main title */
         #main-title {
             position: fixed;
-            top: 30px;
+            top: 40px;
             left: 50%;
             transform: translateX(-50%);
-            font-size: 2.2em;
+            font-size: 2em;
             color: white;
             font-weight: 700;
             z-index: 10;
-            pointer-events: none; /* Allows clicks to pass through to the canvas */
+            pointer-events: none;
             white-space: nowrap;
         }
 
-        #ui-container {
+        #bottom-ui-wrapper {
             position: fixed;
-            top: 20px;
-            left: 20px;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #instruction-container {
             background-color: var(--panel-bg-color);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
             padding: 20px 25px;
             border-radius: 12px;
-            border: 1px solid var(--grid-color);
             box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-            transition: opacity 0.3s ease;
-            max-width: 320px;
-            z-index: 10;
+            width: 500px;
+            max-width: 90vw;
+            text-align: center;
+            pointer-events: auto;
         }
         
         #instructions {
-            margin: 0 0 20px 0;
+            margin: 0;
             font-size: 0.9em;
             color: #a0a0a0;
-            line-height: 1.5;
+            line-height: 1.6;
         }
 
         #reset-instruction {
             display: block;
-            margin-top: 10px;
+            margin-top: 15px;
             font-style: italic;
         }
 
-        .info-panel {
-            font-size: 1em;
-            line-height: 1.6;
+        #info-container {
+            background-color: var(--panel-bg-color);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 15px 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
             opacity: 0;
             transition: opacity 0.5s ease;
+            pointer-events: auto;
         }
-        
-        .info-panel.visible {
+
+        #info-container.visible {
             opacity: 1;
         }
+
+        #info-container div {
+            font-size: 1em;
+            line-height: 1.6;
+            white-space: nowrap;
+        }
+
     </style>
 </head>
 <body>
-    <!-- NEW: Main title element -->
     <h1 id="main-title">Banach Space</h1>
-
     <canvas id="simulationCanvas"></canvas>
 
-    <div id="ui-container">
-        <!-- MODIFIED: Main title removed from here -->
-        <p id="instructions">
-            Move your cursor into the central area to activate the simulation. Click to place two points.
-            <span id="reset-instruction">Double-click inside the area to clear points.</span>
-        </p>
-        <div class="info-panel" id="infoPanel">
+    <div id="bottom-ui-wrapper">
+        <div id="info-container">
             <div><strong>Taxicab (L1): </strong> <span id="taxicab-dist">0</span> units</div>
             <div><strong>Euclidean (L2): </strong> <span id="euclidean-dist">0</span> units</div>
+        </div>
+        <div id="instruction-container">
+            <p id="instructions">
+                Move your cursor into the central area to activate the simulation. Click to place two points.
+                <span id="reset-instruction">Press the Esc key to clear points.</span>
+            </p>
         </div>
     </div>
 
     <script>
-        // The JavaScript logic remains unchanged as the updates are purely presentational.
         const canvas = document.getElementById('simulationCanvas');
         const ctx = canvas.getContext('2d');
 
-        const infoPanel = document.getElementById('infoPanel');
+        const infoContainer = document.getElementById('info-container');
         const taxicabDistEl = document.getElementById('taxicab-dist');
         const euclideanDistEl = document.getElementById('euclidean-dist');
 
-        const SIM_WIDTH = 1000;
-        const SIM_HEIGHT = 600;
-        let simBounds = { x: 0, y: 0, width: SIM_WIDTH, height: SIM_HEIGHT };
+        const SIM_WIDTH_PERCENT = 0.8 * 0.9;
+        const SIM_HEIGHT_PERCENT = 0.65 * 0.9;
+        const SIM_TOP_MARGIN = 120;
 
+        let simBounds = { x: 0, y: 0, width: 0, height: 0 };
         const gridSize = 40;
-        const cursorSpeed = 30; 
-
+        
         let points = [];
         let mouseTarget = { x: 0, y: 0 };
         let taxicabCursor = { x: 0, y: 0 };
         let lastTime = 0;
+        
+        // --- NEW: Variables for grid-snapped movement ---
+        let cursorMoveTimer = 0;
+        const CURSOR_MOVE_DELAY = 0.03; // Seconds between each grid step
 
         function isMouseInSimArea() {
             return (
@@ -142,28 +162,57 @@
         function resizeCanvas() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
+            simBounds.width = canvas.width * SIM_WIDTH_PERCENT;
+            simBounds.height = canvas.height * SIM_HEIGHT_PERCENT;
             simBounds.x = (canvas.width - simBounds.width) / 2;
-            simBounds.y = (canvas.height - simBounds.height) / 2;
-            taxicabCursor.x = Math.max(simBounds.x, Math.min(taxicabCursor.x, simBounds.x + simBounds.width));
-            taxicabCursor.y = Math.max(simBounds.y, Math.min(taxicabCursor.y, simBounds.y + simBounds.height));
+            simBounds.y = SIM_TOP_MARGIN;
+            
+            // Snap cursor to the grid on resize
+            taxicabCursor.x = Math.round(taxicabCursor.x / gridSize) * gridSize;
+            taxicabCursor.y = Math.round(taxicabCursor.y / gridSize) * gridSize;
+        }
+
+        function handleCanvasClick() {
+            if (!isMouseInSimArea()) return;
+            if (points.length >= 2) {
+                points = [];
+                infoContainer.classList.remove('visible');
+            }
+            points.push({ ...taxicabCursor });
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === "Escape") {
+                points = [];
+                infoContainer.classList.remove('visible');
+            }
         }
 
         function updateMouseTarget(event) { mouseTarget.x = event.clientX; mouseTarget.y = event.clientY; }
-        function handleCanvasClick() { if (!isMouseInSimArea()) return; if (points.length >= 2) { points = []; infoPanel.classList.remove('visible'); } points.push({ ...taxicabCursor }); }
-        function handleCanvasDoubleClick() { if (!isMouseInSimArea()) return; points = []; infoPanel.classList.remove('visible'); }
 
+        // --- REWRITTEN CURSOR LOGIC ---
         function updateTaxicabCursor(deltaTime, target) {
-            const moveDistance = cursorSpeed * deltaTime * 60;
-            const dx = target.x - taxicabCursor.x;
-            const dy = target.y - taxicabCursor.y;
+            cursorMoveTimer += deltaTime;
+            if (cursorMoveTimer < CURSOR_MOVE_DELAY) {
+                return; // Wait until it's time to move
+            }
+            cursorMoveTimer = 0; // Reset timer
 
-            if (Math.abs(dx) > 0.1) {
-                taxicabCursor.x += Math.min(Math.abs(dx), moveDistance) * Math.sign(dx);
-            } else if (Math.abs(dy) > 0.1) {
-                taxicabCursor.x = target.x;
-                taxicabCursor.y += Math.min(Math.abs(dy), moveDistance) * Math.sign(dy);
-            } else {
-                taxicabCursor = { ...target };
+            // 1. Find the target grid intersection
+            const snappedTargetX = Math.round(target.x / gridSize) * gridSize;
+            const snappedTargetY = Math.round(target.y / gridSize) * gridSize;
+
+            // 2. Calculate distance in grid units
+            const dx = snappedTargetX - taxicabCursor.x;
+            const dy = snappedTargetY - taxicabCursor.y;
+
+            // 3. Move one grid step horizontally, if necessary
+            if (Math.abs(dx) > 0) {
+                taxicabCursor.x += Math.sign(dx) * gridSize;
+            } 
+            // 4. Otherwise, move one grid step vertically, if necessary
+            else if (Math.abs(dy) > 0) {
+                taxicabCursor.y += Math.sign(dy) * gridSize;
             }
         }
 
@@ -188,11 +237,10 @@
             }
             ctx.restore();
         }
-
+        
         function animate(timestamp) {
             const deltaTime = (timestamp - lastTime) / 1000 || 0;
             lastTime = timestamp;
-
             const isActive = isMouseInSimArea();
             canvas.style.cursor = isActive ? 'none' : 'default';
 
@@ -200,6 +248,7 @@
                 x: Math.max(simBounds.x, Math.min(mouseTarget.x, simBounds.x + simBounds.width)),
                 y: Math.max(simBounds.y, Math.min(mouseTarget.y, simBounds.y + simBounds.height))
             };
+            
             updateTaxicabCursor(deltaTime, clampedTarget);
             
             ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-color');
@@ -212,21 +261,21 @@
             ctx.beginPath();
             ctx.rect(simBounds.x, simBounds.y, simBounds.width, simBounds.height);
             ctx.clip();
-
             points.forEach(drawPoint);
-            
             if (points.length === 1) {
                 const p1 = points[0], p2 = taxicabCursor;
-                drawEuclideanPath(p1, p2); drawTaxicabPath(p1, p2); calculateDistances(p1, p2);
+                drawEuclideanPath(p1, p2); 
+                drawTaxicabPath(p1, p2); 
+                calculateDistances(p1, p2);
             } else if (points.length === 2) {
                 const p1 = points[0], p2 = points[1];
-                drawEuclideanPath(p1, p2); drawTaxicabPath(p1, p2); calculateDistances(p1, p2);
+                drawEuclideanPath(p1, p2); 
+                drawTaxicabPath(p1, p2); 
+                calculateDistances(p1, p2);
             }
-            
             if (isActive) {
                 drawTaxicabCursorShape(taxicabCursor);
             }
-            
             ctx.restore();
             
             requestAnimationFrame(animate);
@@ -235,14 +284,14 @@
         window.addEventListener('resize', resizeCanvas);
         window.addEventListener('mousemove', updateMouseTarget);
         canvas.addEventListener('click', handleCanvasClick);
-        canvas.addEventListener('dblclick', handleCanvasDoubleClick);
+        window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('load', () => { mouseTarget = { x: window.innerWidth / 2, y: window.innerHeight / 2 }; resizeCanvas(); requestAnimationFrame(animate); });
 
         function drawPoint(p) { ctx.beginPath(); ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color'); ctx.arc(p.x, p.y, 8, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-color'); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill(); }
         function drawTaxicabPath(p1, p2) { ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color'); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); }
         function drawEuclideanPath(p1, p2) { ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--secondary-color'); ctx.lineWidth = 2; ctx.setLineDash([5, 10]); ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); ctx.setLineDash([]); }
         function drawTaxicabCursorShape(pos) { const size = 12; ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent-color'); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pos.x - size, pos.y); ctx.lineTo(pos.x + size, pos.y); ctx.moveTo(pos.x, pos.y - size); ctx.lineTo(pos.x, pos.y + size); ctx.stroke(); }
-        function calculateDistances(p1, p2) { const dx = Math.abs(p1.x - p2.x); const dy = Math.abs(p1.y - p2.y); const taxicabDist = (dx + dy) / gridSize; const euclideanDist = Math.sqrt(dx*dx + dy*dy) / gridSize; taxicabDistEl.textContent = `${taxicabDist.toFixed(2)} units`; euclideanDistEl.textContent = `${euclideanDist.toFixed(2)} units`; if (points.length > 0) infoPanel.classList.add('visible'); }
+        function calculateDistances(p1, p2) { const dx = Math.abs(p1.x - p2.x); const dy = Math.abs(p1.y - p2.y); const taxicabDist = (dx + dy) / gridSize; const euclideanDist = Math.sqrt(dx*dx + dy*dy) / gridSize; taxicabDistEl.textContent = `${taxicabDist.toFixed(2)} units`; euclideanDistEl.textContent = `${euclideanDist.toFixed(2)} units`; if (points.length > 0) infoContainer.classList.add('visible'); }
     </script>
 </body>
 </html>
